@@ -10,6 +10,7 @@
 - [Hardware](Hardware)
 - [Sensors](Sensors)
 - [Unknown fields](Unknown-fields)
+- [Several consoles](Several-consoles)
 - [Database columns](Database-columns)
 
 ### When something is missing
