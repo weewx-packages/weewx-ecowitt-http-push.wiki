@@ -7,6 +7,7 @@
 ### Placing readings
 
 - [Field map](Field-map)
+- [Hardware](Hardware)
 - [Sensors](Sensors)
 - [Unknown fields](Unknown-fields)
 - [Database columns](Database-columns)
