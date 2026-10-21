@@ -1,11 +1,37 @@
-# Several consoles
+# Console identities and several consoles
 
-A second gateway is the usual way to reach sensors the first one cannot hear. Both
-send to the same driver, and both number their channels from one, so a WN34 on
-channel 1 of each would land in the same field. Whichever uploaded last would win,
-and afterwards the two readings could not be separated.
+Each console numbers its channels from one. Accepting two consoles into the same
+fields would mix their histories, so the driver accepts known identities and
+ignores other consoles, with one warning per unknown identity.
 
-Name them, and each gets its own mapping:
+## One console
+
+Without a configured identity, the first upload establishes the console. The
+identity persists across restarts, in this order:
+
+1. `passkey` or `[[stations]]` in `weewx.conf`.
+2. The archive binding's daily-summary metadata, under `ecowitt_consoles`.
+3. A text file when the database is unavailable.
+
+The fallback file is `ecowitt-consoles.txt` in the first writable existing
+directory among `SQLITE_ROOT` and `WEEWX_ROOT`, otherwise
+`/var/tmp/weewx-ecowitt-consoles.txt`. `console_file` overrides that path. If
+neither database nor file can be written, learning is temporary; another console
+could be adopted after a restart. A configured identity avoids that dependency:
+
+```ini
+[Ecowitt]
+    passkey = YOUR_CONSOLE_PASSKEY
+```
+
+Find the value in an upload using [Diagnostics](Diagnostics), or in the
+fallback file if used. Keep it out of public reports. Wunderground's `ID` is used
+in place of `PASSKEY`; hardware sending neither has no distinguishable identity.
+An identity prevents accidental mixing; it does not authenticate the hardware.
+
+## Several consoles in one instance
+
+Give every console a name, identity and mapping:
 
 ```ini
 [Ecowitt]
@@ -13,98 +39,31 @@ Name them, and each gets its own mapping:
     port = 8000
 
     [[stations]]
-
         [[[garden]]]
-            passkey = 3178AB6B42A759F51A5A4AD72E37F8DE
+            passkey = FIRST_PASSKEY
             [[[[field_map_extensions]]]]
-                tf_ch1 = soilTemp1          # spike in the raised bed
-                soil_ec_temp1 = soilTemp2
+                tf_ch1 = soilTemp1
 
         [[[roof]]]
-            passkey = 9A2B4C6D8E0F1A3B5C7D9E1F2A4B6C8D
+            passkey = SECOND_PASSKEY
             [[[[field_map_extensions]]]]
-                tf_ch1 = extraTemp12        # the same channel, a different sensor
+                tf_ch1 = extraTemp12
 ```
 
-One port, one listener. The consoles are told apart by the `PASSKEY` they send first
-in every upload, which is derived from their hardware address and does not change.
+Restart WeeWX. Each console has its own mapper; each packet includes its
+configured name as `station`. Console subsections can override `infer_unknown`.
+Explicit maps must account for any fields the consoles would otherwise share,
+including common observations such as `outTemp`. There is no automatic namespace
+for them; the example only separates the probes shown.
 
-## If you have not configured them yet
+For independent stations with separate standard observations and archives, run
+[separate WeeWX instances](Configuration).
 
-The driver notices on its own. It keeps track of which console wrote which field, and
-the moment a second one writes a field the first already owns, it says so and drops
-the newcomer's value rather than writing it over the other:
+## Replace a console or gateway
 
-```
-WARNING user.ecowitt.driver: Two consoles are sending here, and both write
-'extraTemp9'. The readings from 'BBBBBBBB' are being dropped, because mixing two
-sensors into one column cannot be undone afterwards. Give each console its own field
-map under [[stations]], one entry per PASSKEY.
-```
-
-Only the field that clashes is dropped. Everything else from that console arrives as
-usual, so a second gateway carrying sensors the first one does not is not held up at
-all:
-
-```
-Gateway A : {'extraTemp9': 66.0, 'outTemp': 59.7}
-Gateway B : {'soilMoist1': 30.0}
-```
-
-Gateway B's `tf_ch1` is gone, because A already owns that field. Its soil sensor,
-which A does not have, comes through.
-
-Which console keeps a field is decided by which one sent it first after the driver
-started. That is arbitrary, but it is stable: the series that is already running
-keeps running. Naming both consoles under `[[stations]]` removes the restriction, and
-then each writes wherever you send it.
-
-## Finding a PASSKEY
-
-It is the first value in the upload:
-
-```
-PASSKEY=3178AB6B42A759F51A5A4AD72E37F8DE&stationtype=EasyWeatherPro_V5.2.7&...
-```
-
-Point the console at the diagnostic command for one upload and read it from there:
-
-```
-python -m user.ecowitt --port 8001
-```
-
-Or turn on `log_raw` and take it from the log. Keep it out of anything public: it is
-what Ecowitt's servers use to recognise your station.
-
-## What changes
-
-Every packet carries `station` with the name you gave, so a report can tell them
-apart. `infer_unknown` can be set per console as well as for the whole driver.
-
-An upload whose PASSKEY is in no `[[stations]]` entry is ignored, and the driver says
-so once:
-
-```
-WARNING user.ecowitt.driver: An upload from 192.168.1.51 carries PASSKEY 'CCCC',
-which is not one of the consoles configured under [[stations]]. Ignoring it. Add it
-there to keep its readings.
-```
-
-That is deliberate. A station this driver does not know is more likely a neighbour, a
-scanner, or a console you forgot about than something whose readings belong in your
-database.
-
-## When not to use this
-
-**One console.** Leave `[[stations]]` out entirely and use `field_map_extensions` at
-the top level, as before. Nothing changes.
-
-**Two separate installations.** If the consoles measure different places and their
-readings should not share a database, run two WeeWX instances instead. See the WeeWX
-wiki article *Run multiple instances of WeeWX on one computer*.
-
-**Different hardware.** An Ecowitt and a Davis in one WeeWX is what
-[MetaDriver](https://github.com/tkeffer/weewx-metadriver) is for. It runs several
-drivers side by side. This section is for several consoles of the same kind, which
-MetaDriver cannot do: a driver's `loader()` reads its own configuration section by a
-fixed name, so the same driver cannot be loaded twice.
+Sensors moved to another gateway acquire that gateway's identity. Update the
+configured `passkey` or `[[stations]]` entry and restart WeeWX. To reset automatic
+learning, clear the recorded identity from the storage actually in use. Deleting
+only the fallback file does not clear an identity held in database metadata.
+Do not add a second console by editing the fallback file; configure its identity
+and mapping under `[[stations]]`.

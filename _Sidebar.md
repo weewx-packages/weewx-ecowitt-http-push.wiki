@@ -20,5 +20,5 @@
 
 ### Other
 
-- [Keeping strangers out](Security)
+- [Network access](Security)
 - [Development](Development)
